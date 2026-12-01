@@ -790,7 +790,8 @@ function monthPlan(y,m){
   P.tMsi=sum(P.msi,x=>x.i.mens);
   P.tVar=sum(P.vars,r=>r.m)-sum(P.reem,r=>r.m);
   P.tValG=sum(P.valG,r=>r.m);
-  P.meta=P.tIng*S.metaPct;
+  P.tExtraUsar=sum(P.ing.filter(x=>x.extra),x=>x.total);
+  P.meta=(P.tIng-P.tExtraUsar)*S.metaPct; // la meta se calcula sin ingresos extra
   P.res=P.tIng-P.tFij-P.tMsi-P.tVar;
   P.disp=P.tIng-P.tFij-P.tMsi-P.meta;
   const t=today(); P.per=per; P.cur=inP(t); P.past=per.end<t;
@@ -868,7 +869,7 @@ function vMes(){
       ${flowRow('Ingresos',P.tIng,'',' ')}
       ${flowRow('Gastos fijos',P.tFij,'','−')}
       ${flowRow('Mensualidades MSI',P.tMsi,'','−')}
-      ${flowRow('Ahorro ('+meta+'%)',P.meta,'','−')}
+      ${flowRow('Ahorro ('+meta+'%'+(P.tExtraUsar?' sin extras':'')+')',P.meta,'','−')}
       <div class="fl tot"><span>Para el día a día</span><b class="${P.disp<0?'neg':''}">${money0(P.disp)}</b></div>
       ${P.cur?flowRow('Ya gastado',P.tVar,'','−'):''}
     </div>
@@ -1162,7 +1163,7 @@ function vClaras(){
 
 /* ---------- íconos (i) con explicación ---------- */
 const INFO={
-  'mes-plan':['Para el día a día','Lo que entra en el periodo, menos gastos fijos, menos mensualidades MSI, menos el ahorro que quieren apartar. Lo que queda es lo que pueden gastar en el día a día sin dejar de ahorrar.'],
+  'mes-plan':['Para el día a día','Lo que entra en el periodo, menos gastos fijos, menos mensualidades MSI, menos el ahorro que quieren apartar (el porcentaje se calcula sin ingresos extra como el aguinaldo). Lo que queda es lo que pueden gastar en el día a día sin dejar de ahorrar.'],
   'mes-cierre':['Así cerró','Lo que entró en el periodo menos fijos, MSI y día a día. Si es positivo, eso es lo que pudieron ahorrar; si es negativo, lo tomaron de sus ahorros.'],
   'dia':['Día a día','Todo lo que no es gasto fijo, mensualidad MSI ni pago de tarjeta: súper, comida, transporte, salidas, salud… Cuenta por fecha de compra, aunque se pague con tarjeta después. Lo pagado con vales no entra aquí.'],
   'vales':['Vales','Bolsa aparte. Lo que les depositan no suma a Ingresos y lo que pagan con vales no se descuenta del día a día. Aquí ven el saldo, lo que llegó y lo que usaron en el periodo.'],
