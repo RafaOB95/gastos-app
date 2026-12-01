@@ -1106,9 +1106,15 @@ function claras(P){
   R.neto=(R.tRafa-R.pRafa)-(R.tRebe-R.pRebe); // >0: Rafa le pasa a Rebe
   return R;
 }
+// Lo que quedó sin saldar de periodos anteriores (desde clarasDesde), para que el total sea el real.
+function clarasPrevias(y,m){
+  const desde=S.clarasDesde||'2026-10-13'; let [py,pm]=periodoDe(desde), tot=0, n=0;
+  while(py<y||(py===y&&pm<m)){ const r=claras(monthPlan(py,pm)).neto; if(Math.abs(r)>=0.005){tot+=r;n++} pm++; if(pm>11){pm=0;py++} }
+  return {tot,n};
+}
 function vClaras(){
-  const P=monthPlan(ui.y,ui.m), R=claras(P), n=Math.round(R.neto*100)/100;
-  const quien=n>0?'RAFA':'REBE', abs=Math.abs(n);
+  const P=monthPlan(ui.y,ui.m), R=claras(P), prev=clarasPrevias(ui.y,ui.m), n=Math.round((R.neto+prev.tot)*100)/100;
+  const quien=n>0?'RAFA':'REBE', abs=Math.abs(n), pv=Math.round(prev.tot*100)/100;
   const lista=(l,vacio)=>l.length?`<div class="list">${[...l].sort((x,y)=>x.f.localeCompare(y.f)).map(x=>`<div class="item"><div class="main"><b>${esc(x.tipo==='gasto'||x.tipo==='fijo'?cap(x.c):x.c)}</b><span class="sub">${fmtDay(parse(x.f))}${x.tipo==='ingreso'?'':' · total '+money0(x.total)}${x.tipo==='msi'?' · MSI':x.tipo==='fijo'?' · fijo':''}</span></div><span class="amt">${money(x.parte)}</span></div>`).join('')}</div>`:`<div class="empty">${vacio}</div>`;
   const pagos=R.pagos.length?`<div class="list">${R.pagos.map(p=>`<div class="item"><div class="main"><b>${cap(p.de)} → ${cap(p.a)}</b><span class="sub">${fmtDay(parse(p.f))} · ${esc(p.c)}</span></div><span class="amt">${money(p.m)}</span></div>`).join('')}</div>`:'<div class="empty">Aún no se han pasado dinero en este periodo.</div>';
   return `<div class="wrap">${monthNav('Cuentas claras')}
@@ -1116,6 +1122,7 @@ function vClaras(){
     <div class="big">${abs<1?'Están a mano':money0(abs)}</div>
     ${abs<1?'':`<span class="sub" style="font-size:16px;font-weight:600;color:var(--ink)">${cap(quien)} le pasa a ${cap(otro(quien))}</span>`}
     <div class="flow">
+      ${Math.abs(pv)>=1?flowRow('Pendiente de periodos anteriores ('+(pv>0?'Rafa → Rebe':'Rebe → Rafa')+')',Math.abs(pv),'',''):''}
       ${flowRow('Rafa le debe a Rebe',R.tRafa,'','')}
       ${R.pRafa?flowRow('Rafa ya le pasó',R.pRafa,'','−'):''}
       ${flowRow('Rebe le debe a Rafa',R.tRebe,'','')}
@@ -1140,7 +1147,7 @@ const INFO={
   'msi':['Mensualidades MSI','Lo que las tarjetas les cargan en este periodo por compras a meses. Cuenta en el periodo del corte: BBVA el 12, Nu el 10, Plata el 14.'],
   'cada':['Cada quien','Entra: lo que le entra a cada uno en el periodo. Le toca: su parte de fijos, MSI y día a día según las reglas de reparto, sin importar quién pagó. El resultado es lo que le quedaría si cada quien pagara solo lo suyo. Quién le debe a quién está en Cuentas claras.'],
   'hist':['Periodo por periodo','Lo que sobró (verde) o faltó (rojo) en cada periodo ya cerrado, del 13 al 12.'],
-  'claras':['Cuentas claras','Compara lo que pagó cada quien con lo que le tocaba. Si Rebe pagó algo compartido, a Rafa le toca su parte, y al revés. Se restan los pagos que ya se hicieron entre ustedes y queda quién le pasa cuánto a quién para quedar a mano.'],
+  'claras':['Cuentas claras','Compara lo que pagó cada quien con lo que le tocaba. Si Rebe pagó algo compartido, a Rafa le toca su parte, y al revés. Se restan los pagos que ya se hicieron entre ustedes y queda quién le pasa cuánto a quién para quedar a mano. Si en periodos anteriores quedó algo sin saldar, se suma aquí, así que el número grande es el total real.'],
   'claras-rebe':['Pagó Rebe, le toca a Rafa','Gastos que salieron de cuentas o tarjetas de Rebe y en los que Rafa tiene una parte. Se muestra solo la parte de Rafa.'],
   'claras-rafa':['Pagó Rafa, le toca a Rebe','Gastos que salieron de cuentas o tarjetas de Rafa y en los que Rebe tiene una parte, más ingresos de Rafa que le llegaron a Rebe (como lo de Bere).'],
   'claras-pagos':['Pagos entre ustedes','Dinero que ya se pasaron: transferencias de una cuenta de Rafa a una de Rebe (o al revés) y reembolsos de gastos fijos como la renta. Para registrar uno, usen “Transferencia” en el botón +.'],
@@ -1165,7 +1172,7 @@ document.addEventListener('click',e=>{
 });
 
 /* ---------- datos compartidos entre los dos teléfonos ---------- */
-const CFG_KEYS=['deb','cre','casa','pctCasa','pctShared','metaPct','planV'];
+const CFG_KEYS=['deb','cre','casa','pctCasa','pctShared','metaPct','planV','clarasDesde'];
 const COLMAP={movs:'reg',msi:'msi',ing:'ing',fijos:'fijos'};
 let DB=null, mode='local', canWrite=true, syncNote='';
 const synced={movs:new Map(),msi:new Map(),ing:new Map(),fijos:new Map(),cfg:null};
