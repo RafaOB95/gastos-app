@@ -746,7 +746,7 @@ function msiCargo(x,i,k){
 function monthPlan(y,m){
   const per=periodo(y,m), pa=ymd(per.start), pb=ymd(per.end), key=y+'-'+pad(m+1), rows=S.reg.filter(r=>r.f>=pa&&r.f<=pb);
   const inP=d=>d>=per.start&&d<=per.end;
-  const used=new Set(); const P={y,m,key,ing:[],otros:[],rend:[],reemFij:[],fij:[],msi:[],vars:[],reem:[],valIn:[],valOtros:[],valG:[],rafa:{ing:0,gas:0},rebe:{ing:0,gas:0}};
+  const used=new Set(); const P={y,m,key,ing:[],otros:[],rend:[],reemFij:[],extras:[],fij:[],msi:[],vars:[],reem:[],valIn:[],valOtros:[],valG:[],rafa:{ing:0,gas:0},rebe:{ing:0,gas:0}};
   const addP=(arr,kind)=>{P.rafa[kind]+=arr[0];P.rebe[kind]+=arr[1]};
   // ingresos fijos (primero los normales, luego los extra)
   const items=[...S.ing].sort((a,b)=>(a.freq==='anual')-(b.freq==='anual'));
@@ -759,7 +759,10 @@ function monthPlan(y,m){
     const total=rec.reduce((t,r)=>t+r.m,0)+pend.length*it.m;
     if(isVales(it.cuenta)){ P.valIn.push({it,rec,pend,total}); continue }
     if(it.k==='REEMBOLSO'){ P.reemFij.push({it,rec,pend,total}); addP(split(total,it.quien).map(v=>-v),'gas'); continue } // te regresan parte de un gasto: no es ingreso
-    P.ing.push({it,rec,pend,total,extra:it.freq==='anual'}); addP(split(total,it.quien),'ing');
+    const extra=it.freq==='anual', usar=extra&&(it.usar||[]).includes(key);
+    if(extra) P.extras.push({it,rec,pend,total,usar});
+    if(extra&&!usar) continue; // los extras van al ahorro salvo que decidan usarlos este periodo
+    P.ing.push({it,rec,pend,total,extra}); addP(split(total,it.quien),'ing');
   }
   for(const r of rows){ if(r.t==='INGRESO'&&!used.has(r)){ if(isVales(r.a)){P.valOtros.push(r);continue} if(esInteres(r)){P.rend.push(r);continue} P.otros.push(r); addP(split(r.m,titular(r.a)),'ing')} }
   // gastos fijos
@@ -882,6 +885,7 @@ function vMes(){
     ${P.tValG?`<span class="sub">Lo que pagaron con vales (${money0(P.tValG)}) no cuenta aquí: sale de la bolsa de vales.</span>`:''}
   </section>
   ${vValesCard(P)}
+  ${vExtrasCard(P)}
   ${vRendCard(P)}
   <section class="card"><div class="hd"><h2>Ingresos ${infoI('ingresos')}</h2><b>${money0(P.tIng)}</b></div>
     <span class="sub" style="margin-top:-8px">Recibido ${money0(P.tIngRec)} de ${money0(P.tIng)}</span>
@@ -940,7 +944,7 @@ function saveIng(){
   const o={id:d.id||('i'+Date.now()),c:d.c,k:d.k||d.c,quien:d.quien,m,freq:d.freq,cuenta:d.cuenta};
   if(d.desde) o.desde=d.desde; else if(!ui.sheet.edit) o.desde=ymd(periodo(ui.y,ui.m).start);
   if(d.freq==='mensual'){o.dia=dia; if(d.finde==='antes') o.finde='antes'} if(d.freq==='anual'){o.dia=dia;o.mes=+d.mes;o.k='EXTRA'} if(d.freq==='catorcenal'||d.freq==='cada28') o.ancla=d.ancla;
-  const i=S.ing.findIndex(x=>x.id===o.id); if(i>=0) S.ing[i]=o; else S.ing.push(o);
+  const i=S.ing.findIndex(x=>x.id===o.id); if(i>=0&&S.ing[i].usar) o.usar=S.ing[i].usar; if(i>=0) S.ing[i]=o; else S.ing.push(o);
   save(); ui.sheet=null; renderSheet(); render(); toast('Ingreso fijo guardado');
 }
 function sheetFij(){
@@ -1067,6 +1071,23 @@ document.addEventListener('click',e=>{
     openSheet(null,{t:'INGRESO',d:{c:'INTERESES',k:'INTERESES',m,a:el.dataset.acc,f:ymd(today()),n:'Rendimiento estimado; cámbialo por el real si lo ves en el banco'}}); return }
 });
 document.addEventListener('input',e=>{ if(e.target.classList&&e.target.classList.contains('tope')){ const r=document.getElementById('apt2'+e.target.id.slice(4)); if(r) r.hidden=!(num(e.target.value)>0) } });
+/* ---------- ingresos extra (aguinaldo, PTU, bonos…): al ahorro salvo que decidan usarlos ---------- */
+function vExtrasCard(P){
+  if(!P.extras.length) return '';
+  const rows=P.extras.map(x=>{ const r=x.rec[0], d=x.pend[0];
+    return `<div class="item"><div class="main"><b>${esc(cap(x.it.c))} ${whoChip(x.it.quien)}</b><span class="sub">${r?'Recibido el '+fmtDay(parse(r.f)):d?'Esperado el '+fmtDay(d):'Sin fecha'} · ${x.usar?'se usa este periodo':'va al ahorro'}</span></div>
+      <div class="rt"><span class="amt">${money0(x.total)}</span>${!r&&d?`<button class="mini" data-a="recibi" data-id="${esc(x.it.id)}" data-d="${ymd(d)}">Recibí</button>`:''}<button class="mini ${x.usar?'ghost':''}" data-a="extrausar" data-id="${esc(x.it.id)}" data-k="${P.key}">${x.usar?'Mandar al ahorro':'Usar este mes'}</button></div></div>`}).join('');
+  const ah=P.extras.filter(x=>!x.usar).reduce((t,x)=>t+x.total,0);
+  return `<section class="card"><div class="hd"><h2>Ingresos extra ${infoI('extras')}</h2><b>${money0(P.extras.reduce((t,x)=>t+x.total,0))}</b></div>
+    <span class="sub" style="margin-top:-8px">${ah?money0(ah)+' van directo al ahorro y no cuentan para el día a día.':'Este periodo los van a usar: ya cuentan en Ingresos.'}</span>
+    <div class="list">${rows}</div></section>`;
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-a="extrausar"]'); if(!el) return;
+  const it=S.ing.find(x=>x.id===el.dataset.id), k=el.dataset.k; if(!it) return;
+  const u=new Set(it.usar||[]); if(u.has(k)){u.delete(k);toast('Va al ahorro')} else {u.add(k);toast('Cuenta para este periodo')}
+  it.usar=[...u]; save(); render();
+});
 
 /* ---------- cuentas claras: quién le paga a quién en el periodo ---------- */
 const otro=w=>w==='RAFA'?'REBE':'RAFA';
@@ -1156,6 +1177,7 @@ const INFO={
   'claras-pagos':['Pagos entre ustedes','Dinero que ya se pasaron: transferencias de una cuenta de Rafa a una de Rebe (o al revés) y reembolsos de gastos fijos como la renta. Para registrar uno, usen “Transferencia” en el botón +.'],
   'rend':['Rendimientos','Intereses que les pagan las cuentas. “Real” es lo que ya registraron; “estimado” lo calcula la app con el saldo de cada día y la tasa de la cuenta, desde el último interés registrado. Como se queda en su ahorro, no cuenta para lo que pueden gastar. Cuando vean el monto real en el banco, toquen Registrar y pónganlo; la estimación vuelve a empezar desde ese día.'],
   'rend-tasa':['Tasa anual','La tasa que la cuenta paga al año (por ejemplo Nu 13%). La app estima: saldo del día × tasa ÷ 365, todos los días. Si registran movimientos tarde, la estimación se recalcula sola con los saldos correctos.'],
+  'extras':['Ingresos extra','Aguinaldo, PTU, bonos y otros ingresos que llegan una vez al año. Por defecto van al ahorro y no inflan lo que pueden gastar. Si un mes deciden usar alguno, toquen “Usar este mes” y se suma a Ingresos de ese periodo.'],
   'proximos':['Próximos pagos','Lo que tienen que pagar en los siguientes 30 días: tarjetas (con sus MSI) y gastos fijos.'],
   'debito':['Saldos','Calculado por la app: saldo inicial más lo que entra menos lo que sale de cada cuenta. Si no coincide con el banco, falta registrar algún movimiento.'],
   'tarjetas':['Tarjetas de crédito','Día de corte, día de pago y el próximo pago estimado de cada tarjeta.'],
