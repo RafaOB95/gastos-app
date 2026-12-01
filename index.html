@@ -1089,6 +1089,9 @@ function claras(P){
   for(const x of [...P.ing,...P.reemFij]){ if(!esPersona(x.it.quien)) continue;
     for(const r of x.rec){ const h=titular(r.a); if(esPersona(h)&&h!==x.it.quien)
       (h==='RAFA'?R.debeRafa:R.debeRebe).push({f:r.f,c:cap(x.it.c)+' (le llegó a '+cap(h)+')',total:r.m,parte:r.m,tipo:'ingreso'}) } }
+  // ingresos compartidos (s SÍ) que le llegaron a uno: al otro le toca la mitad
+  for(const r of P.otros){ if(r.s!=='SÍ') continue; const h=titular(r.a); if(!esPersona(h)) continue;
+    (h==='RAFA'?R.debeRafa:R.debeRebe).push({f:r.f,c:cap(r.c)+' (le llegó a '+cap(h)+')',total:r.m,parte:r.m/2,tipo:'ingreso'}) }
   // pagos entre ustedes
   const fset=new Set(S.fijos.map(f=>f.c));
   const reemC=new Set(rows.filter(r=>r.t==='REEMBOLSO'&&fset.has(r.c)).map(r=>r.c));
